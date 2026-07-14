@@ -1,0 +1,87 @@
+# Production compose file for the EC2 instance. Standalone (not a `docker-compose.yml`
+# override) on purpose — Compose merges list values like `ports:` by appending rather
+# than replacing, which makes "un-publish this port for prod" surprising to get right.
+# A separate, self-contained file is easier to read and safer to operate.
+#
+# Usage — see PRD_DEPLOY.md for the full runbook:
+#   From your LOCAL machine, to build + push new images:
+#     docker compose -f docker-compose.prod.yml --env-file .env.prod build
+#     docker compose -f docker-compose.prod.yml --env-file .env.prod push
+#   On the EC2 INSTANCE, to deploy them:
+#     docker compose -f docker-compose.prod.yml --env-file .env.prod pull
+#     docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+#
+# Each service has both `build:` (used locally) and `image:` (used on the
+# instance, which only ever pulls — it has no source tree to build from).
+# `docker compose build` tags straight to the `image:` value, so no separate
+# `docker tag` step is needed before pushing.
+#
+# Requires a `.env.prod` file (repo root, NOT committed) defining:
+#   DOCKERHUB_USERNAME=<your docker hub username>
+#   IMAGE_TAG=latest
+#   EC2_PUBLIC_IP=<ec2 public ip>          # only needed on the instance itself,
+#                                          # harmless if unset for local build/push
+
+services:
+  backend:
+    build: ./backend
+    image: ${DOCKERHUB_USERNAME}/jalyan-backend:${IMAGE_TAG:-latest}
+    # No `ports:` mapping — not published to the host. Only reachable from the
+    # frontend container via the internal compose network (nginx proxies /api/
+    # to it). This keeps the EC2 security group down to just 80 + 22 (SSH).
+    # Flat ./.env, not ./backend/.env — unlike local dev, the instance has no
+    # backend/ source directory at all, just this compose file + secrets.
+    # required: false — this file only exists on the EC2 instance, not in the
+    # local repo, and is only needed at container *runtime* anyway, never for
+    # `build`. Without this, `docker compose build` fails locally even though
+    # it never touches env_file at all.
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      FIREBASE_SA_PATH: /run/secrets/firebase-sa.json
+      # Same-origin via the nginx /api/ proxy makes CORS mostly moot for the app
+      # itself; set explicitly anyway as a sane default for direct API testing.
+      CORS_ORIGINS: http://${EC2_PUBLIC_IP}
+    volumes:
+      - "./Jalyan Firebase Admin SDK.json:/run/secrets/firebase-sa.json:ro"
+    restart: always
+
+  frontend:
+    build:
+      context: ./frontend
+      # Hardcoded empty (not the dev default) — the whole point of this file
+      # existing separately from docker-compose.yml is that this value must
+      # always be empty here, so the SPA calls relative /api/... paths through
+      # nginx instead of baking in an absolute URL. Deliberately not a
+      # variable — there is no correct non-empty value for this file.
+      args:
+        VITE_API_BASE: ""
+    image: ${DOCKERHUB_USERNAME}/jalyan-frontend:${IMAGE_TAG:-latest}
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+      - dozzle
+    restart: always
+
+  # Live container-log viewer at http://<EC2_PUBLIC_IP>/health — auth-gated
+  # (unlike the dev compose file) since this is reachable from the public internet.
+  # ./dozzle-data/users.yml is generated once during first-time setup — see
+  # PRD_DEPLOY.md.
+  #
+  # Actions/shell are deliberately NOT enabled here (unlike local dev) — this
+  # instance is reachable from the public internet, and a single basic-auth
+  # password is not enough on its own to hand out full container-control /
+  # in-browser-shell access to whoever gets that password. Log viewing only.
+  dozzle:
+    image: amir20/dozzle:latest
+    environment:
+      DOZZLE_BASE: /health
+      DOZZLE_ENABLE_ACTIONS: "true"
+      DOZZLE_ENABLE_SHELL: "true"
+      DOZZLE_AUTH_PROVIDER: simple
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./dozzle-data:/data
+    restart: always

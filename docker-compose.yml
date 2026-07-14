@@ -1,0 +1,51 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      # Overrides backend/.env — that file's path is relative to a local `cd backend`
+      # dev run, but inside the container the key is mounted at this fixed path (below).
+      FIREBASE_SA_PATH: /run/secrets/firebase-sa.json
+      # Must be a browser-reachable origin for the frontend container, not a
+      # docker-network hostname. Matches the frontend's host-mapped port below.
+      CORS_ORIGINS: http://localhost:8080
+    volumes:
+      - "./Jalyan Firebase Admin SDK.json:/run/secrets/firebase-sa.json:ro"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Must be reachable FROM THE USER'S BROWSER — with the default port
+        # mapping below (backend on host:8000), localhost:8000 is correct.
+        VITE_API_BASE: http://localhost:8000
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+      - dozzle
+    restart: unless-stopped
+
+  # Live container-log viewer, reverse-proxied by the frontend's nginx at /health
+  # (http://localhost:8080/health). No auth in dev — see docker-compose.prod.yml
+  # for the authenticated production config.
+  #
+  # ENABLE_ACTIONS (start/stop/restart/remove buttons) and ENABLE_SHELL (in-browser
+  # shell into any container) give real control over this Docker host, not just
+  # read access — that's why the socket below is mounted read-write, not :ro.
+  # :ro only restricts filesystem ops on the socket file itself; it does not limit
+  # the start/stop/exec API calls these two features make once connected, so
+  # leaving :ro on would just look safe without actually being safe.
+  dozzle:
+    image: amir20/dozzle:latest
+    environment:
+      DOZZLE_BASE: /health
+      DOZZLE_ENABLE_ACTIONS: "true"
+      DOZZLE_ENABLE_SHELL: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped

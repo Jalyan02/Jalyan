@@ -1,0 +1,30 @@
+{
+  "farm_details": {
+    "farmer_registration_nfdp": 2, "fpo_fpl_association": 2, "farm_pond_size": 1,
+    "farm_dykes_scientific": 3, "integrated_farming": 3, "electric_solar_connection": 3,
+    "aerators": 3, "monitoring_record_keeping": 3
+  },
+  "pond_prep": {
+    "draining": 3, "desilting_drying": 3, "predator_weed_eradication": 2,
+    "liming": 2, "fertilizing": 2, "water_quality_measure": 3,
+    "biosecurity_bird_netting": 2, "biosecurity_farm_fence": 3
+  },
+  "stocking": {
+    "seed_source_hatchery": 3, "stocking_density": 3, "stocking_weight": 3,
+    "stocking_species_composition": 2, "seed_size_cm": 3, "seed_weight": 3, "purchase_receipt": 3
+  },
+  "harvest": {
+    "quantity_harvested_kg": 10, "species_number": 5, "species_weight": 5,
+    "harvest_species_composition": 10, "farm_gate_amount": 10
+  },
+  "behaviour": {
+    "feeding_material": 5, "feeding_freq": 5, "feed_quantity_used": 3,
+    "fish_health_check": 1, "aeration_hours": 3, "weekly_water_quality": 6,
+    "monthly_growth_lime_fert_net_probiotic": 6
+  },
+  "financial": {
+    "income_ledger_maintained": 5, "expense_ledger_maintained": 5,
+    "feed_seed_purchase_records": 5, "sales_records": 5,
+    "digital_receipts_uploaded": 5, "cash_flow_transparency": 5
+  }
+}
